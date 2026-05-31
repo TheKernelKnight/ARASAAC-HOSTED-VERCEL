@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { Download } from 'lucide-react';
 import CategoryBar from './components/CategoryBar';
 import SearchBar from './components/SearchBar';
 import PictogramGrid from './components/PictogramGrid';
@@ -67,6 +68,16 @@ function App() {
   return (
     <div className="app">
       <header className="app__header">
+        <a 
+          className="app__download-btn"
+          href="/download/app-debug.apk"
+          download="arasaac-communicator.apk"
+          aria-label="Download application"
+          title="Download APK"
+        >
+          <Download size={20} />
+        </a>
+
         <h1 className="app__title">
           <span className="app__title-icon">🗣️</span>
           Communicator
