@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speech Synthesis Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+        }
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 8px;
+            background: #e8f5e9;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+        }
+        .success {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        .voices {
+            margin: 20px 0;
+        }
+        .voices select {
+            width: 100%;
+            padding: 10px;
+            font-size: 14px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+        .log {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 13px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .log p {
+            margin: 5px 0;
+            padding: 5px;
+            border-bottom: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔊 Speech Synthesis Test</h1>
+        
+        <div id="status" class="status">
+            Checking browser support...
+        </div>
+
+        <div class="voices" id="voicesContainer" style="display:none;">
+            <h3>Select Voice:</h3>
+            <select id="voiceSelect"></select>
+        </div>
+
+        <div>
+            <button id="testBtn" onclick="testSpeech()" disabled>
+                🔊 Test Speech
+            </button>
+            <button onclick="cancelSpeech()">
+                ⏹ Stop
+            </button>
+        </div>
+
+        <h3>Log:</h3>
+        <div class="log" id="log"></div>
+    </div>
+
+    <script>
+        const statusDiv = document.getElementById('status');
+        const testBtn = document.getElementById('testBtn');
+        const voiceSelect = document.getElementById('voiceSelect');
+        const voicesContainer = document.getElementById('voicesContainer');
+        const logDiv = document.getElementById('log');
+
+        let voices = [];
+        let selectedVoice = null;
+
+        function log(message, type = 'info') {
+            const p = document.createElement('p');
+            p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            if (type === 'error') p.style.color = '#c62828';
+            if (type === 'success') p.style.color = '#2e7d32';
+            logDiv.appendChild(p);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function loadVoices() {
+            voices = window.speechSynthesis.getVoices();
+            log(`Loaded ${voices.length} voices`);
+            
+            if (voices.length > 0) {
+                voiceSelect.innerHTML = '';
+                voices.forEach((voice, index) => {
+                    const option = document.createElement('option');
+                    option.textContent = `${voice.name} (${voice.lang})`;
+                    option.value = index;
+                    if (voice.default) option.selected = true;
+                    voiceSelect.appendChild(option);
+                });
+                
+                voicesContainer.style.display = 'block';
+                testBtn.disabled = false;
+                selectedVoice = voices[voiceSelect.value] || voices[0];
+                
+                log(`Selected voice: ${selectedVoice.name}`, 'success');
+            }
+        }
+
+        // Check browser support
+        if ('speechSynthesis' in window) {
+            statusDiv.textContent = '✅ Speech Synthesis is supported!';
+            statusDiv.className = 'status success';
+            log('Speech synthesis is supported', 'success');
+            
+            // Load voices
+            loadVoices();
+            
+            // Chrome loads voices asynchronously
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+        } else {
+            statusDiv.textContent = '❌ Speech Synthesis is NOT supported in this browser!';
+            statusDiv.className = 'status error';
+            log('Speech synthesis is NOT supported', 'error');
+            testBtn.disabled = true;
+        }
+
+        voiceSelect.addEventListener('change', () => {
+            selectedVoice = voices[voiceSelect.value];
+            log(`Changed voice to: ${selectedVoice.name}`, 'success');
+        });
+
+        function testSpeech() {
+            if (!selectedVoice) {
+                log('No voice selected', 'error');
+                return;
+            }
+
+            // Cancel any ongoing speech
+            window.speechSynthesis.cancel();
+
+            setTimeout(() => {
+                const text = "Hello! This is a test of the speech synthesis system. If you can hear this, the sound is working correctly.";
+                
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.voice = selectedVoice;
+                utterance.rate = 0.9;
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+
+                utterance.onstart = () => {
+                    log('Started speaking...', 'success');
+                    testBtn.disabled = true;
+                };
+
+                utterance.onend = () => {
+                    log('Finished speaking', 'success');
+                    testBtn.disabled = false;
+                };
+
+                utterance.onerror = (event) => {
+                    log(`Error: ${event.error}`, 'error');
+                    testBtn.disabled = false;
+                };
+
+                window.speechSynthesis.speak(utterance);
+                log(`Speaking: "${text.substring(0, 50)}..."`);
+            }, 100);
+        }
+
+        function cancelSpeech() {
+            window.speechSynthesis.cancel();
+            log('Stopped speech', 'success');
+            testBtn.disabled = false;
+        }
+
+        // Log initial state
+        log('Page loaded, checking for speech synthesis support...');
+    </script>
+</body>
+</html>

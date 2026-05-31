@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speech Synthesis Diagnostic</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 20px;
+            background: #f0f2f5;
+            color: #333;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 { color: #1a237e; margin-top: 0; }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #1a237e;
+            background: #f8f9fa;
+        }
+        .section h2 { margin-top: 0; color: #1a237e; font-size: 18px; }
+        .status {
+            padding: 10px 15px;
+            border-radius: 6px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .status.pass { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+        .status.fail { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+        .status.warn { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
+        .status.info { background: #e3f2fd; color: #1565c0; border: 1px solid #90caf9; }
+        button {
+            padding: 10px 20px;
+            font-size: 14px;
+            background: #1a237e;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 5px;
+            transition: background 0.2s;
+        }
+        button:hover { background: #283593; }
+        button:disabled { background: #bdbdbd; cursor: not-allowed; }
+        pre {
+            background: #263238;
+            color: #aed581;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 13px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .voice-list {
+            max-height: 200px;
+            overflow-y: auto;
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 10px;
+        }
+        .voice-item {
+            padding: 8px;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 13px;
+        }
+        .voice-item:last-child { border-bottom: none; }
+        .voice-item.default { background: #e8f5e9; }
+        .log-entry {
+            padding: 3px 0;
+            border-bottom: 1px solid #37474f;
+            font-size: 12px;
+        }
+        .log-entry.error { color: #ef5350; }
+        .log-entry.success { color: #66bb6a; }
+        .log-entry.warn { color: #ffa726; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0;
+        }
+        th, td {
+            padding: 8px 12px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+            font-size: 13px;
+        }
+        th { background: #e8eaf6; color: #1a237e; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Speech Synthesis Diagnostic Tool</h1>
+        <p>This tool helps diagnose why text-to-speech may not be working in your browser.</p>
+        
+        <button onclick="runFullDiagnostic()">▶ Run Full Diagnostic</button>
+        <button onclick="testSpeech()">🔊 Test Speech</button>
+        <button onclick="clearLog()">🗑 Clear Log</button>
+        
+        <div id="results"></div>
+        
+        <div class="section">
+            <h2>📋 System Information</h2>
+            <div id="systemInfo">Click "Run Full Diagnostic" to check...</div>
+        </div>
+        
+        <div class="section">
+            <h2>🎤 Available Voices</h2>
+            <button onclick="loadVoices()">Refresh Voices</button>
+            <div id="voicesInfo">Loading...</div>
+        </div>
+        
+        <div class="section">
+            <h2>📜 Live Log</h2>
+            <div id="log" style="max-height: 300px; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <script>
+        const logDiv = document.getElementById('log');
+        const resultsDiv = document.getElementById('results');
+        const systemInfoDiv = document.getElementById('systemInfo');
+        const voicesInfoDiv = document.getElementById('voicesInfo');
+        
+        let voices = [];
+        let synth = window.speechSynthesis;
+        
+        function log(message, type = 'info') {
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            const time = new Date().toLocaleTimeString();
+            entry.textContent = `[${time}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(message);
+        }
+        
+        function addResult(html) {
+            resultsDiv.innerHTML += html;
+        }
+        
+        function clearLog() {
+            logDiv.innerHTML = '';
+            resultsDiv.innerHTML = '';
+            log('Log cleared', 'info');
+        }
+        
+        function loadVoices() {
+            voices = synth.getVoices();
+            log(`Found ${voices.length} voices`, voices.length > 0 ? 'success' : 'error');
+            
+            if (voices.length === 0) {
+                voicesInfoDiv.innerHTML = '<div class="status fail">❌ No voices found! This is the problem.</div>';
+                return;
+            }
+            
+            let html = '<table><thead><tr><th>Voice Name</th><th>Language</th><th>Default</th><th>Local</th></tr></thead><tbody>';
+            voices.forEach((voice, i) => {
+                const isDefault = voice.default ? '✅ Yes' : 'No';
+                const isLocal = voice.localService ? '✅ Yes' : '⚠️ No';
+                html += `<tr class="${voice.default ? 'default' : ''}">
+                    <td>${voice.name}</td>
+                    <td>${voice.lang}</td>
+                    <td>${isDefault}</td>
+                    <td>${isLocal}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            voicesInfoDiv.innerHTML = html;
+        }
+        
+        async function runFullDiagnostic() {
+            log('=== Starting Full Diagnostic ===', 'info');
+            resultsDiv.innerHTML = '';
+            
+            // Check 1: Browser Support
+            log('Checking browser support...', 'info');
+            if ('speechSynthesis' in window) {
+                addResult('<div class="status pass">✅ Browser supports Speech Synthesis API</div>');
+                log('✅ Speech Synthesis is supported', 'success');
+            } else {
+                addResult('<div class="status fail">❌ Browser does NOT support Speech Synthesis API</div>');
+                log('❌ Speech Synthesis NOT supported', 'error');
+                return;
+            }
+            
+            // Check 2: System Info
+            log('Gathering system information...', 'info');
+            const info = {
+                'Browser': navigator.userAgent.split(' ').pop(),
+                'Platform': navigator.platform,
+                'Language': navigator.language,
+                'Speech Synthesis': 'Available',
+                'Pending Utterances': synth.pending ? 'Yes' : 'No',
+                'Speaking': synth.speaking ? 'Yes' : 'No'
+            };
+            
+            let infoHtml = '<table><tbody>';
+            for (const [key, value] of Object.entries(info)) {
+                infoHtml += `<tr><td><strong>${key}</strong></td><td>${value}</td></tr>`;
+            }
+            infoHtml += '</tbody></table>';
+            systemInfoDiv.innerHTML = infoHtml;
+            
+            // Check 3: Voices
+            log('Loading voices...', 'info');
+            await new Promise(resolve => setTimeout(resolve, 100));
+            loadVoices();
+            
+            if (voices.length === 0) {
+                addResult('<div class="status fail">❌ No voices loaded - This is likely your issue!</div>');
+                log('❌ No voices available', 'error');
+                
+                // Check if it's a Linux issue
+                if (navigator.platform.includes('Linux')) {
+                    addResult('<div class="status warn">⚠️ You\'re on Linux. Speech synthesis may require additional setup.</div>');
+                    log('⚠️ Linux detected - may need espeak or other TTS engine', 'warn');
+                }
+            } else {
+                addResult(`<div class="status pass">✅ ${voices.length} voices available</div>`);
+                log(`✅ ${voices.length} voices available`, 'success');
+                
+                // Find a good English voice
+                const englishVoice = voices.find(v => v.lang.startsWith('en'));
+                if (englishVoice) {
+                    addResult(`<div class="status pass">✅ Found English voice: ${englishVoice.name}</div>`);
+                    log(`✅ English voice found: ${englishVoice.name}`, 'success');
+                } else {
+                    addResult('<div class="status warn">⚠️ No English voices found</div>');
+                    log('⚠️ No English voices', 'warn');
+                }
+            }
+            
+            // Check 4: Permissions (if applicable)
+            if (navigator.permissions) {
+                try {
+                    const result = await navigator.permissions.query({ name: 'microphone' });
+                    log(`Microphone permission status: ${result.state}`, 'info');
+                } catch (e) {
+                    // Permissions API may not support all types
+                }
+            }
+            
+            log('=== Diagnostic Complete ===', 'info');
+        }
+        
+        function testSpeech() {
+            if (voices.length === 0) {
+                loadVoices();
+                if (voices.length === 0) {
+                    alert('❌ No voices available to test speech!\n\nPlease run the full diagnostic first.');
+                    return;
+                }
+            }
+            
+            synth.cancel();
+            
+            const text = "Hello! If you can hear this, your text-to-speech is working correctly. This is a test.";
+            const utterance = new SpeechSynthesisUtterance(text);
+            
+            // Use first English voice or first available
+            const voice = voices.find(v => v.lang.startsWith('en')) || voices[0];
+            utterance.voice = voice;
+            utterance.rate = 0.9;
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+            
+            utterance.onstart = () => {
+                log('🔊 Started speaking...', 'success');
+            };
+            
+            utterance.onend = () => {
+                log('✅ Speech completed', 'success');
+            };
+            
+            utterance.onerror = (e) => {
+                log(`❌ Speech error: ${e.error}`, 'error');
+                alert(`❌ Speech error: ${e.error}\n\nCheck the log for details.`);
+            };
+            
+            synth.speak(utterance);
+            log(`🎯 Queued: "${text.substring(0, 40)}..."`, 'info');
+        }
+        
+        // Auto-load voices on page load
+        window.addEventListener('load', () => {
+            log('Page loaded, initializing...', 'info');
+            
+            // Chrome loads voices asynchronously
+            if (synth.onvoiceschanged !== undefined) {
+                synth.onvoiceschanged = () => {
+                    log('Voices changed event triggered', 'info');
+                    loadVoices();
+                };
+            }
+            
+            // Initial load
+            setTimeout(() => {
+                loadVoices();
+                if (voices.length === 0) {
+                    log('⚠️ No voices loaded yet. Try clicking "Refresh Voices" or "Run Full Diagnostic"', 'warn');
+                }
+            }, 500);
+        });
+        
+        log('Diagnostic tool ready', 'success');
+    </script>
+</body>
+</html>
